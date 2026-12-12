@@ -95,6 +95,8 @@ def book_appointment(service: str, start: str, customer: str, phone: str) -> dic
         begin = datetime.fromisoformat(start)
     except ValueError:
         return {"error": "Invalid start. Use YYYY-MM-DDTHH:MM."}
+    if begin.tzinfo is not None:
+        begin = begin.astimezone(db.shop_timezone()).replace(tzinfo=None)
     if begin <= db.now():
         return {"error": "That time is in the past."}
     day = db.day_slots(begin.date().isoformat())
@@ -133,14 +135,15 @@ def my_appointments(phone: str) -> dict:
 
 def cancel_appointment(appointment_id: int, phone: str) -> dict:
     with db.connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT start, service_id, phone FROM appointments WHERE id = ?", (appointment_id,)
+            "SELECT start, service_id, phone FROM appointments WHERE id = ? AND status = 'confirmed'", (appointment_id,)
         ).fetchone()
         # Only the owner of the appointment can cancel it, whatever the model asks for.
         if row is None or row["phone"] != phone:
             return {"error": "No such appointment for this customer."}
         conn.execute(
-            "UPDATE appointments SET status = 'cancelled' WHERE start = ? AND service_id = ? AND phone = ?",
+            "UPDATE appointments SET status = 'cancelled' WHERE start = ? AND service_id = ? AND phone = ? AND status = 'confirmed'",
             (row["start"], row["service_id"], phone),
         )
     return {"cancelled": True}

@@ -100,3 +100,22 @@ def test_shop_timezone_env_is_respected(monkeypatch):
     assert db.shop_timezone().key == "America/Bogota"
     monkeypatch.setenv("SHOP_TIMEZONE", "Invalid/Zone")
     assert db.shop_timezone().key == db.DEFAULT_TIMEZONE
+
+
+def test_old_cancellation_cannot_cancel_rebooked_slot():
+    start = future_weekday()+"T10:00"
+    def book():
+        assert tools.book_appointment("Classic haircut", start, "Ana", "111")["booked"]
+        return tools.my_appointments("111")["appointments"][0]["id"]
+    old=book()
+    assert tools.cancel_appointment(old,"111")["cancelled"]
+    new=book()
+    assert "error" in tools.cancel_appointment(old,"111")
+    assert tools.my_appointments("111")["appointments"][0]["id"]==new
+
+
+def test_start_with_offset_is_converted_to_shop_time():
+    from datetime import datetime
+    start = datetime.fromisoformat(future_weekday()+"T10:00").replace(tzinfo=db.shop_timezone())
+    booked = tools.book_appointment("Classic haircut", start.isoformat(), "Ana", "111")
+    assert booked["start"] == start.replace(tzinfo=None).isoformat()
